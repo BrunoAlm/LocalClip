@@ -199,7 +199,7 @@ function Brand() {
   return (
     <span className="flex flex-col leading-none">
       LocalClip
-      <span className="mt-0.5 font-sans text-[10px] font-medium tracking-normal text-muted-foreground">By MarkyADHD</span>
+      <span className="mt-0.5 font-sans text-[10px] font-medium tracking-normal text-muted-foreground">By WhereInLabs</span>
     </span>
   );
 }
