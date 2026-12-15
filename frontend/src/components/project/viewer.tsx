@@ -83,13 +83,19 @@ export function Viewer({
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   return (
     <div ref={setRoot} className="flex h-full min-h-0 flex-col bg-background">
-      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3">
+      {/* The canvas fills this box at the project's shape, bigger than its own pixels when there's room (full screen). */}
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-black/40 p-3" style={{ containerType: "size" }}>
         <canvas
           ref={canvas}
           aria-label="Preview"
           data-testid="preview"
-          className="max-h-full max-w-full rounded-sm bg-black shadow-lg"
-          style={{ aspectRatio: `${doc.width} / ${doc.height}`, cursor: movable ? (dragging ? "grabbing" : "move") : "default", touchAction: "none" }}
+          className="w-[min(100cqw,calc(100cqh*var(--preview-ratio)))] rounded-sm bg-black shadow-lg"
+          style={{
+            aspectRatio: `${doc.width} / ${doc.height}`,
+            ["--preview-ratio" as string]: Number((doc.width / doc.height).toFixed(4)),
+            cursor: movable ? (dragging ? "grabbing" : "move") : "default",
+            touchAction: "none",
+          }}
           onPointerDown={(event) => {
             if (!movable || !engine) return;
             const v = clipValues(movable, engine.time - movable.start);

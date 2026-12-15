@@ -63,3 +63,11 @@ it("puts the preview full screen and follows Esc out", () => {
   fireEvent(document, new Event("fullscreenchange"));
   expect(screen.getByRole("button", { name: "Full screen" })).toBeInTheDocument();
 });
+
+it("lets the preview grow to fill its box, full screen included", () => {
+  renderViewer();
+  const canvas = screen.getByTestId("preview");
+  expect(canvas.parentElement!.style.containerType).toBe("size");
+  expect(canvas.className).toContain("w-[min(100cqw,calc(100cqh*var(--preview-ratio)))]");
+  expect(canvas.style.getPropertyValue("--preview-ratio")).toBe("1.7778");
+});

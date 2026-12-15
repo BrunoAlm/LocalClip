@@ -62,7 +62,8 @@ import { Publish } from "./publish";
 import { Timeline } from "./timeline";
 import { TranscriptPanel } from "./transcript";
 import { useProject } from "./use-project";
-import { clampTimelineHeight, defaultTimelineHeight, initialTimelineHeight, TIMELINE_KEY } from "./layout";
+import { clampTimelineHeight, initialTimelineHeight, TIMELINE_KEY } from "./layout";
+import { TimelineResizeHandle } from "./timeline-resize";
 import { toggleFullscreen, usePlayhead, Viewer } from "./viewer";
 
 export function ProjectWorkspace({ id }: { id: string }) {
@@ -75,7 +76,6 @@ export function ProjectWorkspace({ id }: { id: string }) {
   const viewerRoot = useRef<HTMLDivElement>(null);
   // The timeline's height in px, dragged by its top edge. null until read on the client: 38% of the window till then.
   const [timelineHeight, setTimelineHeight] = useState<number | null>(null);
-  const resizing = useRef<{ y: number; height: number } | null>(null);
   useEffect(() => {
     setTimelineHeight(initialTimelineHeight(localStorage.getItem(TIMELINE_KEY), window.innerHeight));
     const onResize = () => setTimelineHeight((h) => (h === null ? h : clampTimelineHeight(h, window.innerHeight)));
@@ -246,33 +246,7 @@ export function ProjectWorkspace({ id }: { id: string }) {
           style={timelineHeight === null ? undefined : { height: timelineHeight }}
           aria-label="Timeline"
         >
-          <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="Drag to resize the timeline"
-            title="Drag to resize the timeline (double-click: default size)"
-            className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize transition-colors hover:bg-brand/40"
-            style={{ touchAction: "none" }}
-            onPointerDown={(event) => {
-              const section = event.currentTarget.parentElement!;
-              resizing.current = { y: event.clientY, height: section.getBoundingClientRect().height };
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={(event) => {
-              const start = resizing.current;
-              if (!start) return;
-              setTimelineHeight(clampTimelineHeight(start.height - (event.clientY - start.y), window.innerHeight));
-            }}
-            onPointerUp={() => {
-              if (!resizing.current) return;
-              resizing.current = null;
-              if (timelineHeight !== null) localStorage.setItem(TIMELINE_KEY, String(timelineHeight));
-            }}
-            onDoubleClick={() => {
-              localStorage.removeItem(TIMELINE_KEY);
-              setTimelineHeight(defaultTimelineHeight(window.innerHeight));
-            }}
-          />
+          <TimelineResizeHandle height={timelineHeight} onResize={setTimelineHeight} />
           <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
             <ToolButton label="Split at playhead" shortcut="S" size="icon-sm" onClick={split}>
               <Scissors />
