@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
+import shutil
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...admin_auth import require_admin_user
-from ... import problem_report, setup_check, updater, usage_count
+from ... import problem_report, setup_check, storage, updater, usage_count
 from ...workers.job_queue import JobQueue
 from ...media import auto_blur
 from ...ai import _get_missing_llm_key_error
@@ -350,6 +352,48 @@ async def post_update(request: Request, db: AsyncSession = Depends(get_db)):
     target = status["latest"]
     await asyncio.to_thread(updater.start_update, target=target["sha"])
     return {"started": True, "target": target["sha"], "short": target["short"]}
+
+
+class StorageMove(BaseModel):
+    path: str = ""
+
+
+@router.get("/storage")
+async def get_storage(request: Request, db: AsyncSession = Depends(get_db)):
+    """Where LocalClip keeps VODs, clips, projects and caches (Settings > Storage)."""
+    await _require_settings_user(request, db)
+    current = Path(get_config().temp_dir).resolve()
+    size = await asyncio.to_thread(storage.folder_size, current)
+    try:
+        free = shutil.disk_usage(current).free
+    except OSError:
+        free = 0
+    return {"path": str(current), "size_bytes": size, "free_bytes": free,
+            "moving": storage.is_moving(), "busy": await _busy(db)}
+
+
+@router.post("/storage/choose")
+async def choose_storage(request: Request, db: AsyncSession = Depends(get_db)):
+    """Windows' folder picker, on this PC (LocalClip runs here)."""
+    await _require_settings_user(request, db)
+    return {"path": await asyncio.to_thread(storage.choose_folder)}
+
+
+@router.post("/storage/move")
+async def move_storage(payload: StorageMove, request: Request, db: AsyncSession = Depends(get_db)):
+    """Moves every file to the new folder: LocalClip stops, moves them, fixes the paths it keeps and starts again."""
+    await _require_settings_user(request, db)
+    current = Path(get_config().temp_dir).resolve()
+    if storage.is_moving() or updater.is_updating():
+        raise HTTPException(status_code=409, detail="LocalClip is already moving or updating")
+    if await _busy(db):
+        raise HTTPException(status_code=409, detail="Wait for the clips being made to finish")
+    size = await asyncio.to_thread(storage.folder_size, current)
+    problem = await asyncio.to_thread(storage.target_problem, payload.path, current, size)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+    await asyncio.to_thread(storage.start_move, current, payload.path.strip())
+    return {"started": True, "target": payload.path.strip()}
 
 
 @router.get("/usage-count")

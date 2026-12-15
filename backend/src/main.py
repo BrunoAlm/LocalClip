@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import usage_count
+from . import storage, usage_count
 from .config import Config, get_config, set_config_override
 from .database import AsyncSessionLocal, close_db, configure_database, get_db, init_db
 from .mcp_server import create_mcp
@@ -71,6 +71,12 @@ def create_app(
             async with AsyncSessionLocal() as db:
                 await load_runtime_settings_cache(db)
             logger.info("✅ Runtime settings loaded")
+            # After Settings > Storage moved the files: the paths the database keeps follow them.
+            try:
+                async with AsyncSessionLocal() as db:
+                    await storage.apply_moved_paths(db, runtime_config.temp_dir)
+            except Exception as exc:
+                logger.error("Could not update file paths after moving the data folder: %s", exc)
 
             await queue_adapter.get_pool()
             logger.info("✅ Job queue initialized")

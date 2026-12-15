@@ -93,7 +93,10 @@ foreach ($line in Get-Content .env) {
 }
 $dbUrl = "supoclip:supoclip_password@127.0.0.1:$pgPort/supoclip"
 $env:REDIS_HOST = "127.0.0.1"; $env:REDIS_PORT = "$redisPort"; $env:REDIS_PASSWORD = ""
-$env:TEMP_DIR = Join-Path $state "data"
+# Settings > Storage can move VODs, clips and projects elsewhere; "Move LocalClip data.ps1" writes where to.
+$dataDirFile = Join-Path $state "data-dir.txt"
+$env:TEMP_DIR = if (Test-Path $dataDirFile) { (Get-Content $dataDirFile -Raw).Trim() } else { Join-Path $state "data" }
+$env:LOCALCLIP_LOGS = $logs
 $env:NEXT_PUBLIC_API_URL = "http://localhost:8000"
 $env:NEXT_PUBLIC_APP_URL = $url; $env:BETTER_AUTH_URL = $url
 $env:BACKEND_INTERNAL_URL = "http://127.0.0.1:8000"

@@ -6,6 +6,7 @@ Nothing is sent anywhere. The app shows the text and the user decides whether to
 from __future__ import annotations
 
 import platform
+import os
 import re
 import shutil
 import subprocess
@@ -19,7 +20,10 @@ SECRET = re.compile(r"(?i)((?:token|secret|password|api[_-]?key|authorization)\"
 
 
 def logs_dir() -> Path:
-    """The launcher writes logs next to TEMP_DIR: .localclip/data and .localclip/logs."""
+    """Where the launcher writes logs (LOCALCLIP_LOGS); before it said so, next to TEMP_DIR (.localclip/logs).
+    TEMP_DIR can be moved elsewhere in Settings, so it is only the fallback."""
+    if os.getenv("LOCALCLIP_LOGS"):
+        return Path(os.environ["LOCALCLIP_LOGS"])
     return Path(get_config().temp_dir).resolve().parent / "logs"
 
 
