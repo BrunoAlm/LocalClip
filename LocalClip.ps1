@@ -15,11 +15,29 @@ $pgZip = "https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-
 New-Item -ItemType Directory -Force $tools, $logs | Out-Null
 
 function Test-Up { try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 3 *> $null; $true } catch { $false } }
-function Test-Cmd($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
+# winget puts portable tools (uv, ffmpeg) in WinGet\Links as symlinks. When the package folder they point to is gone,
+# Get-Command still finds the link, but running it fails with "No application is associated with the specified file".
+function Test-Usable($cmd) {
+    if ($cmd.CommandType -notin "Application", "ExternalScript") { return $true }
+    $item = Get-Item -LiteralPath $cmd.Source -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return $false }
+    if ($item.LinkType -notin "SymbolicLink", "HardLink", "Junction") { return $true }
+    $target = @($item.Target)[0]
+    if (-not $target) { return $item.LinkType -eq "HardLink" }
+    if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path $item.DirectoryName $target }
+    Test-Path -LiteralPath $target
+}
+function Test-Cmd($name) { [bool](Get-Command $name -All -ErrorAction SilentlyContinue | Where-Object { Test-Usable $_ } | Select-Object -First 1) }
+# The first .exe/.cmd on PATH that can really run (not npm.ps1-style shims, not a broken winget link).
+function Get-Exe($name) {
+    $cmd = Get-Command $name -All -CommandType Application -ErrorAction SilentlyContinue | Where-Object { Test-Usable $_ } | Select-Object -First 1
+    if (-not $cmd) { throw "Can't find a working $name. Reinstall it, or delete its broken link in $env:LOCALAPPDATA\Microsoft\WinGet\Links." }
+    $cmd.Source
+}
 function Update-Path { $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") }
 function New-Secret { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString("x2") }) }
-# Resolves to the .exe/.cmd (not npm.ps1-style shims) and passes the array unsplatted: splatting mangles --flags.
-function Invoke-Native { $exe, $rest = $args; $exe = (Get-Command $exe -CommandType Application | Select-Object -First 1).Source; & $exe $rest; if ($LASTEXITCODE -ne 0) { throw "Failed: $($args -join ' ')" } }
+# Passes the array unsplatted: splatting mangles --flags.
+function Invoke-Native { $exe, $rest = $args; $exe = Get-Exe $exe; & $exe $rest; if ($LASTEXITCODE -ne 0) { throw "Failed: $($args -join ' ')" } }
 function Get-Zip($from, $to) {
     $zip = Join-Path $env:TEMP "localclip-download.zip"
     Write-Host "Downloading $from ..."
@@ -51,9 +69,21 @@ try { git pull --ff-only --quiet 2>$null } catch {}
 # --- One-time installs -------------------------------------------------------------------------
 foreach ($pkg in @(@("uv", "astral-sh.uv"), @("node", "OpenJS.NodeJS.LTS"), @("ffmpeg", "Gyan.FFmpeg"))) {
     if (-not (Test-Cmd $pkg[0])) {
+        if (Get-Command $pkg[0] -ErrorAction SilentlyContinue) {
+            # winget still lists it as installed and would skip the install, so take it out first.
+            Write-Host "$($pkg[0]) is installed but can't run (broken link). Reinstalling..."
+            winget uninstall --id $pkg[1] -e --silent --accept-source-agreements
+            Get-Item "$env:LOCALAPPDATA\Microsoft\WinGet\Links\$($pkg[0]).exe" -Force -ErrorAction SilentlyContinue |
+                Where-Object LinkType | Remove-Item -Force -ErrorAction SilentlyContinue
+        }
         Write-Host "Installing $($pkg[0])..."
         winget install --id $pkg[1] -e --silent --accept-package-agreements --accept-source-agreements
         Update-Path
+        if (-not (Test-Cmd uv) -and $pkg[0] -eq "uv") {
+            Write-Host "winget couldn't install uv; using its own installer..."
+            Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+            Update-Path
+        }
     }
 }
 if (-not (Test-Cmd pnpm)) { Invoke-Native npm install -g pnpm@10; Update-Path }
@@ -158,14 +188,15 @@ if (-not (Test-Path $builtFile) -or (Get-Content $builtFile) -ne $head) {
 # --- Start the app -----------------------------------------------------------------------------
 $env:DATABASE_URL = "postgresql+asyncpg://$dbUrl"
 $backend = Join-Path $root "backend"
-$started += Start-Process uv -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
+$uv = Get-Exe uv; $node = Get-Exe node
+$started += Start-Process $uv -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
     -ArgumentList "run --no-sync uvicorn src.main:app --host 127.0.0.1 --port 8000" `
     -RedirectStandardOutput "$logs\backend.log" -RedirectStandardError "$logs\backend.err.log"
-$started += Start-Process uv -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
+$started += Start-Process $uv -WorkingDirectory $backend -WindowStyle Hidden -PassThru `
     -ArgumentList "run --no-sync arq src.workers.tasks.WorkerSettings" `
     -RedirectStandardOutput "$logs\worker.log" -RedirectStandardError "$logs\worker.err.log"
 $env:DATABASE_URL = "postgresql://$dbUrl"; $env:NODE_ENV = "production"
-$started += Start-Process node -WorkingDirectory (Join-Path $root "frontend") -WindowStyle Hidden -PassThru `
+$started += Start-Process $node -WorkingDirectory (Join-Path $root "frontend") -WindowStyle Hidden -PassThru `
     -ArgumentList "node_modules\next\dist\bin\next start -p 3107 -H 127.0.0.1" `
     -RedirectStandardOutput "$logs\web.log" -RedirectStandardError "$logs\web.err.log"
 Set-Content $pidFile ($started | ForEach-Object { $_.Id })
