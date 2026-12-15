@@ -30,6 +30,7 @@ export function formatClock(seconds: number): string {
 }
 
 export function rangeError(range: VodRange, duration: number): string | null {
+  if (!Number.isFinite(range.start) || !Number.isFinite(range.end)) return "Type a time like 1:02:34";
   if (range.end <= range.start) return "End must be after start";
   if (range.end - range.start < MIN_RANGE_SECONDS) return "Pick at least 10 seconds";
   if (range.end > Math.ceil(duration)) return "Past the end of the video";

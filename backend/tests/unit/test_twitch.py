@@ -427,13 +427,13 @@ def test_chat_signals_shift_into_the_period(monkeypatch):
     msgs += [(100 + i * 0.1, "KEKW KEKW") for i in range(40)]  # before the period: left out
     seen = {}
 
-    def fake_fetch(_id, duration):
-        seen["duration"] = duration
+    def fake_fetch(_id, duration, start=0.0):
+        seen["duration"], seen["start"] = duration, start
         return msgs
 
     monkeypatch.setattr(twitch, "fetch_chat", fake_fetch)
     lines = chat_signal_lines("https://www.twitch.tv/videos/42#range=3600-4200", 600)
-    assert seen["duration"] >= 4200  # chat fetched up to the period's end
+    assert seen == {"duration": 4200, "start": 3600}  # only the period's chat is fetched
     assert len(lines) == 1 and lines[0].startswith("- [05:"), lines  # near 5:00 of the download, not 1:05:00
 
 
@@ -445,3 +445,29 @@ def test_vod_clips_are_moved_into_the_period():
     assert shift_vod_clips(clips, None) == clips
     moved = shift_vod_clips(clips, (1000, 1600))
     assert [(c["url"], c["start"], c["end"]) for c in moved] == [("a", 100, 130)]  # only clips that start inside the period
+
+
+def test_chat_of_a_period_is_fetched_from_its_start(tmp_path, monkeypatch):
+    """A late period of a busy 12 h stream must not page through hours of chat before it."""
+    import io
+    import json
+    import re as regex
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: type("C", (), {"temp_dir": str(tmp_path)})())
+    asked = []
+
+    def urlopen(req, timeout):
+        at = int(regex.search(r"contentOffsetSeconds:(\d+)", json.loads(req.data)["query"]).group(1))
+        asked.append(at)
+        edges = [] if at > 3600 else [{"node": {"id": str(at), "contentOffsetSeconds": at + 1, "message": {"fragments": [{"text": "W"}]}}}]
+        return io.BytesIO(json.dumps({"data": {"video": {"comments": {"edges": edges}}}}).encode())
+
+    monkeypatch.setattr(twitch.urllib.request, "urlopen", urlopen)
+    assert twitch.fetch_chat("42", 4200, start=3600) == [(3601.0, "W")]
+    assert asked[0] == 3600
+    count = len(asked)
+    assert twitch.fetch_chat("42", 4200, start=3600) == [(3601.0, "W")] and len(asked) == count  # kept
+    twitch.fetch_chat("42", 600)  # the start of the stream is a different stretch: fetched, not taken from the period
+    assert asked[count] == 0

@@ -83,7 +83,7 @@ export function VodRangePicker({ url, onChange, disabled }: Props) {
     apply({ ...range, [which]: seconds });
   };
 
-  const problem = Number.isNaN(range.start) || Number.isNaN(range.end) ? "Type a time like 1:02:34" : rangeError(range, duration);
+  const problem = rangeError(range, duration);
 
   return (
     <div className="mx-3 mb-2 rounded-lg bg-muted/50 px-2.5 py-2 text-sm sm:mx-4">

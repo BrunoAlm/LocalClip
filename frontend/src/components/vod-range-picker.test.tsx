@@ -55,3 +55,10 @@ it("stays out of the way for other links", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
   expect(screen.queryByLabelText("Period start")).toBeNull();
 });
+
+it("keeps blocking when a garbled start stays and the end is edited", async () => {
+  const { onChange } = await showFor(KICK, Response.json(info));
+  fireEvent.change(screen.getByLabelText("Period start"), { target: { value: "abc" } });
+  fireEvent.change(screen.getByLabelText("Period end"), { target: { value: "2:00:00" } });
+  expect(onChange).toHaveBeenLastCalledWith(null, false);
+});

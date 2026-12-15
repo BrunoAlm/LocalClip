@@ -87,6 +87,10 @@ async def clip_on_twitch(task_id: str, clip_id: str, request: Request,
         raise HTTPException(status_code=400, detail="Only clips from a Twitch VOD can be clipped on Twitch")
     # The whole stretch of the VOD the clip covers: its ranges play out of order when a hook teaser is replayed first.
     start, end = source_range_bounds(TaskService._get_clip_source_ranges(clip))
+    # A task made from a picked period has times from the period's start; Twitch wants times in the whole stream.
+    period = twitch.parse_vod_range(task.get("source_url") or "")
+    if period:
+        start, end = start + period[0], end + period[0]
     try:
         made = await twitch.create_vod_clip(vod_id, start, end,
                                             clip.get("hook_title") or task.get("source_title") or "")

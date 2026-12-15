@@ -161,19 +161,21 @@ def download_stream_video(url: str) -> Path:
     return target
 
 
-def fetch_chat(video_id: str, duration: float) -> List[Tuple[float, str]]:
-    """Chat replay through Twitch's public web GQL (what twitch.tv uses; no login).
-    Pages by time offset because cursor paging needs an integrity token.
+def fetch_chat(video_id: str, duration: float, start: float = 0.0) -> List[Tuple[float, str]]:
+    """Chat replay through Twitch's public web GQL (what twitch.tv uses; no login), from start to duration
+    (seconds into the stream). Pages by time offset because cursor paging needs an integrity token.
     Kept beside the VOD (a few minutes to fetch for a long stream), so a resume or Find more doesn't fetch it again;
-    a VOD that has grown since (still live then) is fetched again."""
-    cache = Path(get_config().temp_dir) / "twitch" / f"{video_id}.chat.json"
+    a VOD that has grown since (still live then) is fetched again. A picked period fetches from its start only."""
+    start = max(0, int(start))
+    name = f"{video_id}.chat.json" if not start else f"{video_id}_from{start}.chat.json"
+    cache = Path(get_config().temp_dir) / "twitch" / name
     try:
         kept = json.loads(cache.read_text(encoding="utf-8"))
         if kept["duration"] >= duration - 60:
             return [tuple(m) for m in kept["messages"]]
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    out, seen, at = [], set(), 0.0
+    out, seen, at = [], set(), float(start)
     while at <= duration:
         query = (
             f'query{{video(id:"{video_id}"){{comments(contentOffsetSeconds:{int(at)})'
@@ -252,7 +254,7 @@ def chat_signal_lines(url: str, duration: float) -> List[str]:
         return []
     period = parse_vod_range(url)
     try:
-        messages = fetch_chat(video_id, period[1] if period else duration)
+        messages = fetch_chat(video_id, period[1], start=period[0]) if period else fetch_chat(video_id, duration)
     except Exception as exc:
         logger.warning("Twitch chat fetch failed: %s", exc)
         return []

@@ -45,3 +45,10 @@ describe("rangeError", () => {
     expect(rangeError({ start: 3754, end: 9726 }, 22360)).toBeNull();
   });
 });
+
+describe("rangeError with an unreadable time", () => {
+  it("never accepts NaN", () => {
+    expect(rangeError({ start: NaN, end: 600 }, 22360)).toBe("Type a time like 1:02:34");
+    expect(rangeError({ start: 0, end: NaN }, 22360)).toBe("Type a time like 1:02:34");
+  });
+});
