@@ -16,7 +16,7 @@ use tao::window::{Icon, WindowBuilder};
 use wry::{NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows};
 
 const APP_URL: &str = "http://localhost:3107";
-const REPO: &str = "MarkyADHD/LocalClip";
+const REPO: &str = "BrunoAlm/LocalClip";
 const NO_WINDOW: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 static LAUNCHER_PID: AtomicU32 = AtomicU32::new(0);
 

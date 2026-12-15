@@ -1,9 +1,9 @@
 # LocalClip installer for Windows.
-#   irm https://raw.githubusercontent.com/MarkyADHD/LocalClip/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/BrunoAlm/LocalClip/main/install.ps1 | iex
 # Puts LocalClip and its desktop app in %LOCALAPPDATA%\LocalClip, adds Start menu and desktop shortcuts, makes sure
 # asks whether Claude (signed in through Claude Code) or a local model picks the clips, then starts LocalClip (the first start installs the rest).
 $ErrorActionPreference = "Stop"
-$repo = "https://github.com/MarkyADHD/LocalClip.git"
+$repo = "https://github.com/BrunoAlm/LocalClip.git"
 $dir = Join-Path $env:LOCALAPPDATA "LocalClip"
 function Update-Path { $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") }
 
@@ -13,7 +13,8 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
     winget install --id Git.Git -e --silent --accept-package-agreements --accept-source-agreements
     Update-Path
 }
-if (Test-Path (Join-Path $dir ".git")) { git -C $dir pull --ff-only } else { git clone --depth 1 $repo $dir }
+# An install made from another copy of LocalClip switches to this one, so its updates come from here too.
+if (Test-Path (Join-Path $dir ".git")) { git -C $dir remote set-url origin $repo; git -C $dir pull --ff-only } else { git clone --depth 1 $repo $dir }
 if ($LASTEXITCODE -ne 0) { throw "Couldn't download LocalClip." }
 
 # Clip finding runs on Claude through Claude Code, or on a model on this PC (Ollama, LM Studio, ...).
@@ -44,7 +45,7 @@ if ($env:LOCALCLIP_SETUP) { Write-Host "`nLocalClip is downloaded." -ForegroundC
 $exe = Join-Path $dir "LocalClip.exe"
 try {
     $ProgressPreference = "SilentlyContinue"
-    Invoke-WebRequest https://github.com/MarkyADHD/LocalClip/releases/latest/download/LocalClip.exe -OutFile $exe -UseBasicParsing
+    Invoke-WebRequest https://github.com/BrunoAlm/LocalClip/releases/latest/download/LocalClip.exe -OutFile $exe -UseBasicParsing
 } catch { Write-Host "Couldn't download the desktop app; LocalClip will open in your browser instead." -ForegroundColor Yellow }
 $start = if (Test-Path $exe) { $exe } else { Join-Path $dir "LocalClip.cmd" }
 
