@@ -13,6 +13,7 @@ import { StatusBadge, ACTIVE_TASK_STATUSES } from "@/components/app/status-badge
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Kbd } from "@/components/ui/kbd";
+import { UpdateStatus } from "@/components/app/update-status";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: typeof Film; match: (path: string) => boolean };
@@ -128,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </section>
         )}
 
-        {!compact && <p className="mt-auto px-2.5 pb-4 text-[11px] leading-relaxed text-muted-foreground/70">Runs on this PC. Nothing is uploaded.</p>}
+        <UpdateStatus compact={compact} />
 
       </aside> : null}
 
