@@ -85,10 +85,11 @@ def parse_vod_range(url: str) -> Optional[Tuple[int, int]]:
 def stream_file_stem(url: str) -> Optional[str]:
     """Name of the downloaded file (without .mp4): the video id, plus the period when only part was downloaded."""
     source = get_stream_source(url)
-    if not source:
-        return None
-    period = parse_vod_range(url)
-    return f"{source[1]}_{period[0]}-{period[1]}" if period else source[1]
+    return ranged_stem(source[1], parse_vod_range(url)) if source else None
+
+
+def ranged_stem(video_id: str, period: Optional[Tuple[int, int]]) -> str:
+    return f"{video_id}_{period[0]}-{period[1]}" if period else video_id
 
 
 def _ydl_opts(**extra):
