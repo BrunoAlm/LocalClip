@@ -128,14 +128,23 @@ async def apply_moved_paths(db, new_dir: str, state_dir: Path = STATE_DIR) -> bo
 
 
 def choose_folder() -> Optional[str]:
-    """Opens Windows' own folder picker on this PC; the folder picked, or None when cancelled."""
+    """Opens Windows' own folder picker on this PC; the folder picked, or None when cancelled.
+
+    The backend is a hidden background process, so Windows won't bring its windows to the front: the picker opened
+    behind LocalClip's window and the request waited on it. Its owner is now a shown (but invisible) topmost form,
+    and a window owned by a topmost one stays on top of every other window too."""
     script = (
         "Add-Type -AssemblyName System.Windows.Forms;"
-        "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false};"
+        "Add-Type -Name Fg -Namespace LocalClip -MemberDefinition "
+        "'[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr h);';"
+        "$owner = New-Object System.Windows.Forms.Form -Property @{TopMost=$true; ShowInTaskbar=$false; Opacity=0;"
+        " FormBorderStyle='None'; StartPosition='CenterScreen'; Width=1; Height=1};"
+        "$owner.Show(); [void][LocalClip.Fg]::SetForegroundWindow($owner.Handle); $owner.Activate();"
         "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog;"
         "$dialog.Description = 'Where should LocalClip keep VODs, clips and projects?';"
         "$dialog.ShowNewFolderButton = $true;"
-        "if ($dialog.ShowDialog($owner) -eq 'OK') { $dialog.SelectedPath }"
+        "$answer = $dialog.ShowDialog($owner); $owner.Close();"
+        "if ($answer -eq 'OK') { $dialog.SelectedPath }"
     )
     try:
         done = subprocess.run(["powershell.exe", "-NoProfile", "-STA", "-Command", script],

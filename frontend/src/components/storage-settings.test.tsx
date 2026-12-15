@@ -41,6 +41,19 @@ it("fills the folder from Windows' folder picker", async () => {
   expect(screen.getByLabelText("New folder")).toHaveValue("D:\\LocalClip");
 });
 
+it("says where the folder picker is while it is open", async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+    init?.method === "POST" ? new Promise<Response>((resolve) => { answer = resolve; }) : Promise.resolve(Response.json(info()))));
+  render(<StorageSettings />);
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+  await flush();
+  expect(screen.getByText(/A Windows folder window opened/)).toBeInTheDocument();
+  await act(async () => { answer(Response.json({ path: null })); await vi.advanceTimersByTimeAsync(10); });
+  expect(screen.queryByText(/A Windows folder window opened/)).not.toBeInTheDocument();
+});
+
 it("says why a folder can't be used", async () => {
   serve([info()], { "/api/storage/move": Response.json({ detail: "Pick an empty or new folder" }, { status: 400 }) });
   render(<StorageSettings />);
