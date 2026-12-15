@@ -127,6 +127,8 @@ fn launch(dir: &Path) -> Msg {
     let _ = fs::create_dir_all(&logs);
     let log = logs.join("launcher.log");
     let Ok(out) = fs::File::create(&log) else { return Msg::Failed(format!("Can't write {}", log.display())) };
+    // Stops everything once this app is gone, even when it's ended in Task Manager and shut_down never runs.
+    let _ = powershell(dir, "Close LocalClip.ps1").arg("-WhenClosed").arg(std::process::id().to_string()).spawn();
     let child = powershell(dir, "LocalClip.ps1")
         .arg("-NoBrowser")
         .stdout(out.try_clone().unwrap())
