@@ -3,18 +3,20 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { ToolButton } from "@/components/editor/studio-ui";
 import { clipEnd, clipValues, docDuration, setLook, timecode, trackOf } from "@/lib/project/document";
-import { Engine } from "./engine";
+import { Engine, PREVIEW_RATES } from "./engine";
 import type { Project } from "./use-project";
 
 /** The playhead, refreshed about ten times a second: enough for labels, cheap enough for React. */
 export function usePlayhead(engine: Engine | null) {
-  const snapshot = useRef({ time: 0, playing: false });
+  const snapshot = useRef({ time: 0, playing: false, rate: 1 });
   return useSyncExternalStore(
     (notify) => engine?.subscribe(notify) ?? (() => {}),
     () => {
       const time = engine ? Math.round(engine.time * 10) / 10 : 0,
-        playing = engine?.playing ?? false;
-      if (snapshot.current.time !== time || snapshot.current.playing !== playing) snapshot.current = { time, playing };
+        playing = engine?.playing ?? false,
+        rate = engine?.rate ?? 1;
+      const kept = snapshot.current;
+      if (kept.time !== time || kept.playing !== playing || kept.rate !== rate) snapshot.current = { time, playing, rate };
       return snapshot.current;
     },
     () => snapshot.current,
@@ -36,7 +38,7 @@ export function Viewer({
   const canvas = useRef<HTMLCanvasElement>(null);
   const doc = project.doc!;
   const { endpoint, update } = project;
-  const { time, playing } = usePlayhead(engine);
+  const { time, playing, rate } = usePlayhead(engine);
   const [dragging, setDragging] = useState(false);
   useEffect(() => {
     const created = new Engine(canvas.current!, endpoint);
@@ -102,6 +104,19 @@ export function Viewer({
         <ToolButton label={playing ? "Pause" : "Play"} shortcut="Space" size="icon-sm" onClick={() => engine?.toggle()}>
           {playing ? <Pause /> : <Play />}
         </ToolButton>
+        <select
+          aria-label="Preview speed"
+          title="Preview speed (the export plays at normal speed)"
+          value={rate}
+          onChange={(event) => engine?.setRate(Number(event.target.value))}
+          className="h-7 rounded-md border-transparent bg-transparent px-1 text-xs tabular-nums text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {PREVIEW_RATES.map((r) => (
+            <option key={r} value={r}>
+              {r}x
+            </option>
+          ))}
+        </select>
         <ToolButton label="Go to end" shortcut="End" size="icon-sm" onClick={() => engine?.seek(docDuration(doc))}>
           <SkipForward />
         </ToolButton>

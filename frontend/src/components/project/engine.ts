@@ -21,6 +21,16 @@ interface Deck {
 }
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
+/** Preview playback speeds: normal, and faster to skim a long recording. The export is never affected. */
+export const PREVIEW_RATES = [1, 2, 4, 6] as const;
+export type PreviewRate = (typeof PREVIEW_RATES)[number];
+/** Timeline seconds a frame moves: real time since the last frame (at most a tenth of a second) times the speed. */
+export const clockStep = (elapsedMs: number, rate: number) => Math.min(0.1, elapsedMs / 1000) * rate;
+/** A player's speed: the clip's own speed times the preview speed, within the 16x browsers play. */
+export const playerRate = (clipSpeed: number, rate: number) => Math.min(16, clipSpeed * rate);
+/** How far a playing player may drift from the timeline before it is seeked back; more at higher speeds. */
+export const driftLimit = (rate: number) => 0.3 * rate;
+
 /**
  * Plays the timeline in the browser: the preview copies of the clips under the playhead are
  * drawn on a canvas in layer order, with text and captions on top.
@@ -32,6 +42,7 @@ const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 export class Engine {
   time = 0;
   playing = false;
+  rate: PreviewRate = 1;
   doc: ProjectDocument | null = null;
   private assets: Assets = {};
   private lines: TimedWord[][] = [];
@@ -100,6 +111,12 @@ export class Engine {
   pause() {
     if (!this.playing) return;
     this.playing = false;
+    this.emit();
+  }
+  setRate(rate: number) {
+    const allowed = PREVIEW_RATES.find((r) => r === rate);
+    if (!allowed || allowed === this.rate) return;
+    this.rate = allowed;
     this.emit();
   }
   toggle() {
@@ -198,9 +215,10 @@ export class Engine {
       }
       const el = current.el,
         drift = Math.abs(el.currentTime - expected);
-      if (el.playbackRate !== active.speed) el.playbackRate = active.speed;
+      const speed = playerRate(active.speed, this.rate);
+      if (el.playbackRate !== speed) el.playbackRate = speed;
       if (this.playing) {
-        if (drift > 0.3 && !el.seeking) el.currentTime = expected;
+        if (drift > driftLimit(this.rate) && !el.seeking) el.currentTime = expected;
         if (el.paused && el.readyState >= 2) void el.play().catch(() => {});
         if (el.readyState < 3 && !el.error) this.waiting = true;
       } else {
@@ -241,7 +259,7 @@ export class Engine {
     if (!doc) return;
     if (this.playing) {
       // Hold the clock while a player is still loading, so sound and picture stay together.
-      if (!this.waiting) this.time += Math.min(0.1, (now - this.last) / 1000);
+      if (!this.waiting) this.time += clockStep(now - this.last, this.rate);
       this.last = now;
       if (this.time >= docDuration(doc)) {
         this.time = docDuration(doc);
