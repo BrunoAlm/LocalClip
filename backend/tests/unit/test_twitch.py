@@ -417,3 +417,31 @@ def test_title_lookup_ignores_the_period(monkeypatch):
     monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
     assert twitch.get_twitch_title("https://www.twitch.tv/videos/7#range=60-120") == "Big stream"
     assert asked == ["https://www.twitch.tv/videos/7"]
+
+
+def test_chat_signals_shift_into_the_period(monkeypatch):
+    from src import twitch
+
+    # A spike 5 min into the period (3600 s into the VOD); the period starts at 3600.
+    msgs = [(3600 + t, "hi") for t in range(0, 600, 10)] + [(3908 + i * 0.1, "KEKW KEKW") for i in range(40)]
+    msgs += [(100 + i * 0.1, "KEKW KEKW") for i in range(40)]  # before the period: left out
+    seen = {}
+
+    def fake_fetch(_id, duration):
+        seen["duration"] = duration
+        return msgs
+
+    monkeypatch.setattr(twitch, "fetch_chat", fake_fetch)
+    lines = chat_signal_lines("https://www.twitch.tv/videos/42#range=3600-4200", 600)
+    assert seen["duration"] >= 4200  # chat fetched up to the period's end
+    assert len(lines) == 1 and lines[0].startswith("- [05:"), lines  # near 5:00 of the download, not 1:05:00
+
+
+def test_vod_clips_are_moved_into_the_period():
+    from src.twitch import shift_vod_clips
+
+    clips = [{"start": 1100, "end": 1130, "url": "a"}, {"start": 50, "end": 80, "url": "b"},
+             {"start": 990, "end": 1010, "url": "c"}, {"start": 1700, "end": 1730, "url": "d"}]
+    assert shift_vod_clips(clips, None) == clips
+    moved = shift_vod_clips(clips, (1000, 1600))
+    assert [(c["url"], c["start"], c["end"]) for c in moved] == [("a", 100, 130)]  # only clips that start inside the period

@@ -15,7 +15,7 @@ import uuid
 from ..utils.async_helpers import run_in_thread
 from ..twitch import (
     align_vod_clip, chat_signal_lines, clips_from_vod, download_stream_video, get_stream_source, get_twitch_video_id,
-    parse_vod_range, ranged_stem,
+    parse_vod_range, ranged_stem, shift_vod_clips,
     is_stream_clip,
 )
 from ..youtube_utils import (
@@ -710,7 +710,7 @@ class VideoService:
             vod_id = get_twitch_video_id(url) if source_type == "twitch" else None
             if vod_id and exclude_ranges is None and not manual_range and not clip_request:
                 try:
-                    vod_clips = await clips_from_vod(vod_id)
+                    vod_clips = shift_vod_clips(await clips_from_vod(vod_id), parse_vod_range(url))
                 except Exception as exc:
                     logger.warning("Could not list this VOD's Twitch clips: %s", exc)
                     vod_clips = []

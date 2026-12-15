@@ -225,15 +225,19 @@ def timestamp_label(seconds: float) -> str:
 
 
 def chat_signal_lines(url: str, duration: float) -> List[str]:
-    """Signal lines for the LLM prompt. Any failure (Twitch changed GQL, chat disabled) just means no chat hints."""
+    """Signal lines for the LLM prompt. Any failure (Twitch changed GQL, chat disabled) just means no chat hints.
+    duration is the downloaded video's; for a picked period its chat is moved to start at 0."""
     video_id = get_twitch_video_id(url)
     if not video_id or not duration:
         return []
+    period = parse_vod_range(url)
     try:
-        messages = fetch_chat(video_id, duration)
+        messages = fetch_chat(video_id, period[1] if period else duration)
     except Exception as exc:
         logger.warning("Twitch chat fetch failed: %s", exc)
         return []
+    if period:
+        messages = [(t - period[0], text) for t, text in messages if period[0] <= t <= period[1]]
     spans = chat_spikes(messages, duration)
     # Under a message every 20 s a spike is impossible, so a few viewers reacting together counts.
     bursts = quiet_chat_bursts(messages) if len(messages) < duration / 20 else []
@@ -246,6 +250,14 @@ def chat_signal_lines(url: str, duration: float) -> List[str]:
         f"they wrote: {' / '.join(quotes)}"
         for a, b, quotes in bursts
     ]
+
+
+def shift_vod_clips(clips: List[dict], period: Optional[Tuple[int, int]]) -> List[dict]:
+    """Viewers' clips of a VOD moved onto a downloaded period: only those starting inside it, timed from its start."""
+    if not period:
+        return clips
+    start, end = period
+    return [{**c, "start": c["start"] - start, "end": c["end"] - start} for c in clips if start <= c["start"] < end]
 
 
 # --- "Log in with Twitch": device code login (no client secret) and the user's own videos ---
