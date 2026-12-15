@@ -53,6 +53,7 @@ const SHORTCUTS = [
   ["N", "Turn snapping on or off"],
   ["← →", "Step one frame (Shift: one second)"],
   ["Home End", "Jump to the start or end"],
+  ["F", "Full screen preview (Esc leaves)"],
   ["+ - 0", "Zoom in, out, fit"],
   ["Ctrl Z / Y", "Undo, redo"],
   ["Ctrl A", "Select every clip"],
@@ -61,7 +62,8 @@ import { Publish } from "./publish";
 import { Timeline } from "./timeline";
 import { TranscriptPanel } from "./transcript";
 import { useProject } from "./use-project";
-import { usePlayhead, Viewer } from "./viewer";
+import { clampTimelineHeight, defaultTimelineHeight, initialTimelineHeight, TIMELINE_KEY } from "./layout";
+import { toggleFullscreen, usePlayhead, Viewer } from "./viewer";
 
 export function ProjectWorkspace({ id }: { id: string }) {
   const project = useProject(id);
@@ -70,6 +72,16 @@ export function ProjectWorkspace({ id }: { id: string }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState(0);
   const [snapping, setSnapping] = useState(true);
+  const viewerRoot = useRef<HTMLDivElement>(null);
+  // The timeline's height in px, dragged by its top edge. null until read on the client: 38% of the window till then.
+  const [timelineHeight, setTimelineHeight] = useState<number | null>(null);
+  const resizing = useRef<{ y: number; height: number } | null>(null);
+  useEffect(() => {
+    setTimelineHeight(initialTimelineHeight(localStorage.getItem(TIMELINE_KEY), window.innerHeight));
+    const onResize = () => setTimelineHeight((h) => (h === null ? h : clampTimelineHeight(h, window.innerHeight)));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const [tab, setTab] = useState("transcript");
   const [exporting, setExporting] = useState(false);
   const [name, setName] = useState<string | null>(null);
@@ -130,6 +142,7 @@ export function ProjectWorkspace({ id }: { id: string }) {
       if (key === "n") return done(), setSnapping((value) => !value);
       if (key === "delete" || key === "backspace") return done(), remove(event.shiftKey);
       if (key === "escape") return setSelected(new Set());
+      if (key === "f") return done(), toggleFullscreen(viewerRoot.current);
       if (key === "home") return done(), engine.seek(0);
       if (key === "end") return done(), engine.seek(docDuration(doc));
       if (key === "arrowleft") return done(), engine.seek(engine.time - (event.shiftKey ? 1 : frame));
@@ -196,7 +209,7 @@ export function ProjectWorkspace({ id }: { id: string }) {
             <MediaBin project={project} playhead={playhead} />
           </aside>
           <main className="min-h-0">
-            <Viewer project={project} selected={selected} engine={engine} onEngine={setEngine} />
+            <Viewer project={project} selected={selected} engine={engine} onEngine={setEngine} rootRef={viewerRoot} />
           </main>
           <aside className="min-h-0 border-l bg-card" aria-label="Tools">
             <Tabs value={tab} onValueChange={setTab} className="flex h-full min-h-0 flex-col gap-0">
@@ -228,7 +241,38 @@ export function ProjectWorkspace({ id }: { id: string }) {
             </Tabs>
           </aside>
         </div>
-        <section className="flex h-[38%] min-h-52 shrink-0 flex-col border-t bg-card" aria-label="Timeline">
+        <section
+          className={`relative flex shrink-0 flex-col border-t bg-card ${timelineHeight === null ? "h-[38%] min-h-52" : ""}`}
+          style={timelineHeight === null ? undefined : { height: timelineHeight }}
+          aria-label="Timeline"
+        >
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Drag to resize the timeline"
+            title="Drag to resize the timeline (double-click: default size)"
+            className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize transition-colors hover:bg-brand/40"
+            style={{ touchAction: "none" }}
+            onPointerDown={(event) => {
+              const section = event.currentTarget.parentElement!;
+              resizing.current = { y: event.clientY, height: section.getBoundingClientRect().height };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const start = resizing.current;
+              if (!start) return;
+              setTimelineHeight(clampTimelineHeight(start.height - (event.clientY - start.y), window.innerHeight));
+            }}
+            onPointerUp={() => {
+              if (!resizing.current) return;
+              resizing.current = null;
+              if (timelineHeight !== null) localStorage.setItem(TIMELINE_KEY, String(timelineHeight));
+            }}
+            onDoubleClick={() => {
+              localStorage.removeItem(TIMELINE_KEY);
+              setTimelineHeight(defaultTimelineHeight(window.innerHeight));
+            }}
+          />
           <div className="flex shrink-0 items-center gap-1 border-b px-2 py-1">
             <ToolButton label="Split at playhead" shortcut="S" size="icon-sm" onClick={split}>
               <Scissors />
