@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -9,7 +10,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...admin_auth import require_admin_user
-from ... import problem_report, setup_check, usage_count
+from ... import problem_report, setup_check, updater, usage_count
+from ...workers.job_queue import JobQueue
 from ...media import auto_blur
 from ...ai import _get_missing_llm_key_error
 from ...auth_headers import get_authenticated_user_id
@@ -23,6 +25,7 @@ from ...runtime_settings import (
     load_runtime_settings_cache,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
@@ -307,6 +310,46 @@ async def get_problem_report(request: Request, db: AsyncSession = Depends(get_db
     """Text the user can paste into a bug report. Shown to them first; never sent by the app."""
     await _require_settings_user(request, db)
     return {"report": await asyncio.to_thread(problem_report.build)}
+
+
+async def _busy(db: AsyncSession) -> bool:
+    """Clips being made or worker jobs queued/running: an update restarts everything, so it waits for them."""
+    running = await db.execute(text("SELECT COUNT(*) FROM tasks WHERE status IN ('queued', 'processing')"))
+    if running.scalar():
+        return True
+    try:
+        return await updater.jobs_running(await JobQueue.get_pool()) > 0
+    except Exception as exc:  # no Redis: nothing can be running, and an update may well fix it
+        logger.warning("Could not read the job queue: %s", exc)
+        return False
+
+
+async def _update_status(db: AsyncSession, refresh: bool = False) -> dict:
+    status = await asyncio.to_thread(updater.check, refresh=refresh)
+    return {**status, "busy": await _busy(db), "updating": updater.is_updating()}
+
+
+@router.get("/update")
+async def get_update(request: Request, refresh: bool = False, db: AsyncSession = Depends(get_db)):
+    """The version this PC runs and whether the fork has a newer one (the sidebar shows it and updates by itself)."""
+    await _require_settings_user(request, db)
+    return await _update_status(db, refresh)
+
+
+@router.post("/update")
+async def post_update(request: Request, db: AsyncSession = Depends(get_db)):
+    """Stops LocalClip, applies the fork's newer version and starts it again, unless something is running."""
+    await _require_settings_user(request, db)
+    status = await _update_status(db)
+    if status["updating"]:
+        raise HTTPException(status_code=409, detail="An update is already running")
+    if not status["behind"] or not status["latest"]:
+        raise HTTPException(status_code=409, detail="LocalClip is up to date")
+    if status["busy"]:
+        raise HTTPException(status_code=409, detail="Waiting for running jobs to finish")
+    target = status["latest"]
+    await asyncio.to_thread(updater.start_update, target=target["sha"])
+    return {"started": True, "target": target["sha"], "short": target["short"]}
 
 
 @router.get("/usage-count")
