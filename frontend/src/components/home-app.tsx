@@ -32,6 +32,8 @@ import { cn } from "@/lib/utils";
 import { FontSelectOption, type FontOption } from "@/components/font-select-option";
 import { SetupCheck } from "@/components/setup-check";
 import { TwitchVodPicker } from "@/components/twitch-vod-picker";
+import { VodRangePicker } from "@/components/vod-range-picker";
+import type { VodRange } from "@/lib/vod-range";
 
 interface CaptionTemplate {
   id: string;
@@ -78,6 +80,13 @@ function formatBytes(bytes: number) {
 
 export default function HomeApp() {
   const [url, setUrl] = useState("");
+  // The picked period of a Twitch/Kick VOD (null = the whole VOD); invalid while the typed times can't be used.
+  const [vodRange, setVodRange] = useState<VodRange | null>(null);
+  const [vodRangeValid, setVodRangeValid] = useState(true);
+  const handleVodRange = useCallback((range: VodRange | null, valid: boolean) => {
+    setVodRange(range);
+    setVodRangeValid(valid);
+  }, []);
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -241,12 +250,13 @@ export default function HomeApp() {
   // Users can explore every option; the plan prompt only appears when they hit Generate.
   const controlsDisabled = isLoading;
   const hasSource = sourceType === "upload" ? Boolean(file) : Boolean(url.trim());
+  const periodBlocksSubmit = sourceType !== "upload" && !vodRangeValid;
   const cleanupCount = [cutLongPauses, removeFillerWords, filteredWords.trim().length > 0].filter(Boolean).length;
   const customized = fontFamily !== null || fontSize !== null || fontColor !== null;
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!hasSource || isLoading || !session?.user?.id) return;
+    if (!hasSource || periodBlocksSubmit || isLoading || !session?.user?.id) return;
     if (generationRequiresUpgrade) {
       openUpgrade({ kind: upgradeState?.isPaid ? "limit" : "start" });
       return;
@@ -275,7 +285,7 @@ export default function HomeApp() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          source: { url: videoUrl, title: null },
+          source: { url: videoUrl, title: null, ...(sourceType !== "upload" && vodRange ? { range: vodRange } : {}) },
           font_options: fontOptions,
           caption_template: captionTemplate,
           processing_mode: "fast",
@@ -450,6 +460,8 @@ export default function HomeApp() {
                 </>
               )}
             </div>
+
+            {!file && <VodRangePicker url={url} onChange={handleVodRange} disabled={controlsDisabled} />}
 
             <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-muted/50 px-2.5 sm:mx-4">
               <Target className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -713,7 +725,7 @@ export default function HomeApp() {
                 </span>
                 <Button
                   type="submit"
-                  disabled={!hasSource || isLoading}
+                  disabled={!hasSource || periodBlocksSubmit || isLoading}
                   className="h-9 rounded-full bg-brand px-4 font-semibold text-brand-foreground shadow-sm hover:bg-brand/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
                 >
                   {isLoading ? <Loader2 className="size-4 animate-spin" /> : mode === "long" ? <Film className="size-4" /> : <Sparkles className="size-4" />}
