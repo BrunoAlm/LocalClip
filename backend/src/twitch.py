@@ -107,6 +107,26 @@ def get_twitch_title(url: str) -> str:
         return "Stream VOD"
 
 
+def get_stream_info(url: str) -> dict:
+    """What the form shows before processing: title, length and thumbnail of a Twitch/Kick VOD or clip."""
+    import yt_dlp
+
+    source = get_stream_source(url)
+    if not source:
+        raise ValueError("Not a Twitch or Kick VOD or clip link")
+    with yt_dlp.YoutubeDL(_ydl_opts()) as ydl:
+        info = ydl.extract_info(strip_vod_range(url), download=False) or {}
+    duration = info.get("duration")
+    return {
+        "site": source[0],
+        "id": source[1],
+        "title": info.get("title"),
+        "duration": float(duration) if isinstance(duration, (int, float)) else None,
+        "thumbnail": info.get("thumbnail"),
+        "is_clip": is_stream_clip(url),
+    }
+
+
 def download_stream_video(url: str) -> Path:
     """Download a Twitch/Kick VOD or clip at its best quality (Source). Kept until its generation or the full video is deleted
     (or SOURCE_KEEP_DAYS pass), so a retry or "+30s" doesn't re-download hours of video."""

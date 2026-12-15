@@ -34,6 +34,7 @@ from ...workers.job_queue import JobQueue
 from ...workers.progress import ProgressTracker
 from ...config import get_config
 from ...youtube_utils import async_get_youtube_video_info
+from ...twitch import MIN_RANGE_SECONDS, get_stream_info, get_stream_source, is_stream_clip, with_vod_range
 from ...font_registry import is_font_accessible
 from ...clip_cleanup import (
     new_task_cleanup_settings,
@@ -300,6 +301,31 @@ async def list_tasks(
         raise HTTPException(status_code=500, detail=f"Error retrieving tasks: {str(e)}")
 
 
+def _url_with_period(url: str, period: Any) -> str:
+    """A Twitch/Kick VOD's URL carrying the picked period ("#range=start-end"); other links ignore it."""
+    if period is None or not get_stream_source(url) or is_stream_clip(url):
+        return url
+    start, end = (period.get("start"), period.get("end")) if isinstance(period, dict) else (None, None)
+    if not all(isinstance(v, int) and not isinstance(v, bool) for v in (start, end)) or not (
+        0 <= start and end - start >= MIN_RANGE_SECONDS
+    ):
+        raise HTTPException(status_code=400, detail="Invalid period")
+    return with_vod_range(url, start, end)
+
+
+@router.get("/stream/info")
+async def stream_info(url: str):
+    """Title, length and thumbnail of a Twitch/Kick link, for picking a period before processing."""
+    if not get_stream_source(url):
+        raise HTTPException(status_code=400, detail="Not a Twitch or Kick link")
+    try:
+        return await run_in_thread(get_stream_info, url)
+    except Exception as exc:
+        logger.warning("Stream info lookup failed for %s: %s", url, exc)
+        message = str(exc).replace("ERROR: ", "").strip()[:200]
+        raise HTTPException(status_code=502, detail=f"Could not read this video: {message}")
+
+
 @router.post("/")
 async def create_task(request: Request, db: AsyncSession = Depends(get_db)):
     """
@@ -342,6 +368,7 @@ async def create_task(request: Request, db: AsyncSession = Depends(get_db)):
         long_form = None
     if not raw_source or not raw_source.get("url"):
         raise HTTPException(status_code=400, detail="Source URL is required")
+    raw_source["url"] = _url_with_period(raw_source["url"], raw_source.get("range"))
 
     try:
         billing_service = BillingService(db)
