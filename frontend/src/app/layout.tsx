@@ -4,6 +4,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LocalAutoSignIn } from "@/components/local-auto-sign-in";
+import { LocalPresence } from "@/components/local-presence";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -43,6 +44,7 @@ export default function RootLayout({
       <body className={`${geistSans.variable} ${geistMono.variable} ${syne.variable} antialiased`}>
         <TooltipProvider>
           <LocalAutoSignIn />
+          <LocalPresence />
           {children}
           <Toaster />
         </TooltipProvider>
