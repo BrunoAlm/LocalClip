@@ -15,6 +15,7 @@ import uuid
 from ..utils.async_helpers import run_in_thread
 from ..twitch import (
     align_vod_clip, chat_signal_lines, clips_from_vod, download_stream_video, get_stream_source, get_twitch_video_id,
+    parse_vod_range, stream_file_stem,
     is_stream_clip,
 )
 from ..youtube_utils import (
@@ -137,7 +138,7 @@ class VideoService:
         stream = get_stream_source(url)
         if stream:
             # Twitch/Kick videos stay downloaded, so editing and regenerating find them here.
-            return Path(get_config().temp_dir) / stream[0] / f"{stream[1]}.mp4"
+            return Path(get_config().temp_dir) / stream[0] / f"{stream_file_stem(url)}.mp4"
         if url.startswith(UPLOAD_URL_PREFIX):
             filename = Path(url.removeprefix(UPLOAD_URL_PREFIX)).name
             return Path(get_config().temp_dir) / "uploads" / filename

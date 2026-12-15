@@ -58,6 +58,39 @@ def is_stream_clip(url: str) -> bool:
     return bool(TWITCH_CLIP.match(url) or KICK_CLIP.match(url))
 
 
+# The period of a VOD the user picked rides on the source URL as "#range=<start>-<end>" (whole seconds),
+# so the downloaded file, the caches and every lookup by URL tell the periods of one VOD apart.
+MIN_RANGE_SECONDS = 10
+_RANGE_FRAGMENT = re.compile(r"#range=(\d+)-(\d+)$")
+
+
+def strip_vod_range(url: str) -> str:
+    """The URL without its "#range=" period (what yt-dlp and Twitch are given)."""
+    return _RANGE_FRAGMENT.sub("", (url or "").strip())
+
+
+def with_vod_range(url: str, start: int, end: int) -> str:
+    return f"{strip_vod_range(url)}#range={int(start)}-{int(end)}"
+
+
+def parse_vod_range(url: str) -> Optional[Tuple[int, int]]:
+    """(start, end) seconds of the picked period of a Twitch/Kick VOD; None for the whole VOD, a clip or a bad period."""
+    match = _RANGE_FRAGMENT.search((url or "").strip())
+    if not match or not get_stream_source(url) or is_stream_clip(url):
+        return None
+    start, end = int(match.group(1)), int(match.group(2))
+    return (start, end) if end - start >= MIN_RANGE_SECONDS else None
+
+
+def stream_file_stem(url: str) -> Optional[str]:
+    """Name of the downloaded file (without .mp4): the video id, plus the period when only part was downloaded."""
+    source = get_stream_source(url)
+    if not source:
+        return None
+    period = parse_vod_range(url)
+    return f"{source[1]}_{period[0]}-{period[1]}" if period else source[1]
+
+
 def _ydl_opts(**extra):
     return {"quiet": True, "no_warnings": True, "noprogress": True, **extra}
 
@@ -67,7 +100,7 @@ def get_twitch_title(url: str) -> str:
 
     try:
         with yt_dlp.YoutubeDL(_ydl_opts()) as ydl:
-            return ydl.extract_info(url, download=False).get("title") or "Stream VOD"
+            return ydl.extract_info(strip_vod_range(url), download=False).get("title") or "Stream VOD"
     except Exception as exc:
         logger.warning("Stream title lookup failed: %s", exc)
         return "Stream VOD"
@@ -81,20 +114,27 @@ def download_stream_video(url: str) -> Path:
     source = get_stream_source(url)
     if not source:
         raise ValueError("Not a Twitch or Kick VOD or clip link")
-    site, video_id = source
+    site = source[0]
+    stem = stream_file_stem(url)
     out_dir = Path(get_config().temp_dir) / site
     out_dir.mkdir(parents=True, exist_ok=True)
-    target = out_dir / f"{video_id}.mp4"
+    target = out_dir / f"{stem}.mp4"
     if target.exists() and target.stat().st_size > 0:
         return target
+    extra = {}
+    period = parse_vod_range(url)
+    if period:
+        # Only the HLS segments of the picked period are fetched; cuts land on keyframes (no re-encode).
+        extra["download_ranges"] = yt_dlp.utils.download_range_func(None, [period])
     with yt_dlp.YoutubeDL(_ydl_opts(
         format="b/bv*+ba",
-        outtmpl=str(out_dir / f"{video_id}.%(ext)s"),
+        outtmpl=str(out_dir / f"{stem}.%(ext)s"),
         merge_output_format="mp4",
         # Twitch serves fMP4 HLS that yt-dlp's native HLS downloader rejects; ffmpeg handles it.
         external_downloader={"m3u8": "ffmpeg"},
+        **extra,
     )) as ydl:
-        ydl.download([url])
+        ydl.download([strip_vod_range(url)])
     if not target.exists():
         raise RuntimeError("Download finished but no MP4 was written")
     return target

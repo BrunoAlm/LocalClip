@@ -324,3 +324,96 @@ def test_a_twitch_clip_is_found_in_the_vod_by_its_sound(monkeypatch, tmp_path):
     silence = np.zeros(rate * 300, np.float32)
     save(silence, tmp_path / "other.wav")  # a VOD without that sound: keep what Twitch said
     assert twitch.align_vod_clip(tmp_path / "other.wav", clip) == 180.0
+
+
+def test_vod_range_in_url():
+    from src.twitch import parse_vod_range, stream_file_stem, strip_vod_range, with_vod_range
+
+    base = "https://www.twitch.tv/videos/123?t=1h"
+    url = with_vod_range(base, 3754, 9726)
+    assert url == base + "#range=3754-9726"
+    assert parse_vod_range(url) == (3754, 9726)
+    assert strip_vod_range(url) == base
+    assert with_vod_range(url, 0, 60) == base + "#range=0-60"  # a new period replaces the old one
+    assert get_stream_source(url) == ("twitch", "123")
+    assert stream_file_stem(url) == "123_3754-9726"
+    assert stream_file_stem(base) == "123"
+    assert stream_file_stem("https://example.com/x") is None
+    assert VideoService.resolve_local_video_path(url).name == "123_3754-9726.mp4"
+    assert VideoService.resolve_local_video_path(base).name == "123.mp4"
+    kick = "https://kick.com/canal/videos/01a275e2-ab58-7964-a202-5473389c3d50"
+    assert get_stream_source(kick) == ("kick", "01a275e2-ab58-7964-a202-5473389c3d50")
+    assert stream_file_stem(with_vod_range(kick, 0, 60)) == "01a275e2-ab58-7964-a202-5473389c3d50_0-60"
+
+
+def test_bad_or_foreign_range_means_whole_vod():
+    from src.twitch import parse_vod_range, stream_file_stem
+
+    for frag in ("#range=abc", "#range=90-30", "#range=0-5", "#t=5", ""):
+        assert parse_vod_range("https://www.twitch.tv/videos/1" + frag) is None, frag
+    assert parse_vod_range("https://clips.twitch.tv/Abc#range=0-60") is None  # clips are imported whole
+    assert stream_file_stem("https://clips.twitch.tv/Abc#range=0-60") == "Abc"
+
+
+def test_ranged_download_passes_only_the_period_to_ytdlp(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    import yt_dlp
+
+    from src import twitch
+
+    monkeypatch.setattr(twitch, "get_config", lambda: SimpleNamespace(temp_dir=str(tmp_path)))
+    seen = []
+
+    class FakeYDL:
+        def __init__(self, opts):
+            self.opts = opts
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def download(self, urls):
+            seen.append((self.opts, urls))
+            Path(self.opts["outtmpl"].replace("%(ext)s", "mp4")).write_bytes(b"x")
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+
+    path = twitch.download_stream_video("https://www.twitch.tv/videos/7#range=60-120")
+    opts, urls = seen[-1]
+    assert urls == ["https://www.twitch.tv/videos/7"]
+    assert list(opts["download_ranges"]({}, None)) == [{"start_time": 60, "end_time": 120}]
+    assert path.name == "7_60-120.mp4"
+
+    path = twitch.download_stream_video("https://www.twitch.tv/videos/7")
+    opts, urls = seen[-1]
+    assert "download_ranges" not in opts
+    assert path.name == "7.mp4"
+
+
+def test_title_lookup_ignores_the_period(monkeypatch):
+    import yt_dlp
+
+    from src import twitch
+
+    asked = []
+
+    class FakeYDL:
+        def __init__(self, opts):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download):
+            asked.append(url)
+            return {"title": "Big stream"}
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    assert twitch.get_twitch_title("https://www.twitch.tv/videos/7#range=60-120") == "Big stream"
+    assert asked == ["https://www.twitch.tv/videos/7"]
