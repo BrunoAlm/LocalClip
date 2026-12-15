@@ -2,7 +2,8 @@
 
 Every open page keeps GET /presence (a server-sent event stream) open. On the Windows install, when the last one
 closes and none comes back for a while (a reload reconnects in a second), "Close LocalClip.ps1" stops the web app,
-the backend, the worker, Redis and Postgres, so nothing is left listening on their ports.
+the backend, the worker, Redis and Postgres, so nothing is left listening on their ports. Any other request to the
+backend also counts as a page being open, so a page whose stream failed doesn't get LocalClip stopped under it.
 
 Time is counted in watchdog ticks, not by the clock: after the PC wakes from sleep the pages get a few ticks to
 reconnect instead of LocalClip stopping at once."""
@@ -30,6 +31,10 @@ router = APIRouter()
 class Presence:
     def __init__(self) -> None:
         self.open = 0
+        self.recent = False  # a request came in since the last tick
+
+    def seen(self) -> None:
+        self.recent = True
 
     async def stream(self) -> AsyncIterator[dict]:
         self.open += 1
@@ -66,7 +71,8 @@ async def watch(state: Presence = presence, close: Callable[[], None] = _close_l
     empty = 0
     while True:
         await asyncio.sleep(tick)
-        if state.open > 0:
+        if state.open > 0 or state.recent:
+            state.recent = False
             allowed, empty = CLOSED_TICKS, 0
             continue
         empty += 1

@@ -6,8 +6,9 @@ $ErrorActionPreference = "SilentlyContinue"
 $state = Join-Path $PSScriptRoot ".localclip"
 if ($WhenClosed) {
     Wait-Process -Id $WhenClosed
-    # A launcher still starting up would carry on starting things after this.
-    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" |
+    # Its launcher, if still starting up, would carry on starting things after this. Only that app's own: LocalClip
+    # opened again meanwhile has a launcher of its own that must keep going.
+    Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' AND ParentProcessId = $WhenClosed" |
         Where-Object { $_.CommandLine -like "*$PSScriptRoot\LocalClip.ps1*" } |
         ForEach-Object { taskkill /PID $_.ProcessId /T /F *> $null }
 }

@@ -130,6 +130,8 @@ def create_app(
         started_at = time.perf_counter()
 
         logger.info("Incoming request %s %s", request.method, request.url.path)
+        if request.url.path != "/presence":
+            presence.presence.seen()  # a page using LocalClip counts as open, even one without the presence stream
 
         try:
             response = await call_next(request)
