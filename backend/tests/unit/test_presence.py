@@ -83,6 +83,20 @@ async def test_stops_once_the_last_page_closed(clock):
 
 
 @pytest.mark.asyncio
+async def test_a_page_still_making_requests_counts_as_open(clock):
+    # e.g. a page whose presence stream failed, or one loaded before LocalClip had it
+    state, closed = Presence(), []
+    task = await start(state, closed)
+    for _ in range(STARTUP_TICKS + CLOSED_TICKS * 2):
+        state.seen()
+        await clock.step()
+    assert closed == []
+    await clock.step(CLOSED_TICKS)
+    assert closed == [True]
+    assert task.done()
+
+
+@pytest.mark.asyncio
 async def test_waits_while_updating_or_moving(clock):
     state, closed, busy = Presence(), [], [True]
     task = await start(state, closed, busy=lambda: busy[0])
