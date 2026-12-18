@@ -57,6 +57,10 @@ if ($moved) {
 else { Write-Progress "failed" $null $true }
 Remove-Item (Join-Path $state "moving") -ErrorAction SilentlyContinue
 
-& (Join-Path $PSScriptRoot "LocalClip.ps1") -NoBrowser *>> (Join-Path $state "logs\launcher.log")
+# A powershell.exe of its own, as the desktop app starts it. Called in here with *>>, PowerShell turned the normal
+# progress uv and pnpm print on stderr ("Resolved 199 packages") into errors: the launcher's "Stop" threw, it deleted
+# .venv, and the throw ended this script too, so LocalClip never started again and the app waited forever.
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "LocalClip.ps1") -NoBrowser 2>&1 |
+    ForEach-Object { "$_" } | Out-File (Join-Path $state "logs\launcher.log") -Append -Encoding utf8
 Write-Log "LocalClip started (launcher exit $LASTEXITCODE)"
 Remove-Item (Join-Path $state "move-progress.json") -ErrorAction SilentlyContinue

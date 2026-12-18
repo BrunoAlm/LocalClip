@@ -36,8 +36,9 @@ function Get-Exe($name) {
 }
 function Update-Path { $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") }
 function New-Secret { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString("x2") }) }
-# Passes the array unsplatted: splatting mangles --flags.
-function Invoke-Native { $exe, $rest = $args; $exe = Get-Exe $exe; & $exe $rest; if ($LASTEXITCODE -ne 0) { throw "Failed: $($args -join ' ')" } }
+# Passes the array unsplatted: splatting mangles --flags. The exit code says whether it failed: with this script's
+# output redirected, "Stop" would throw on the first line uv or pnpm writes to stderr, which is just progress.
+function Invoke-Native { $ErrorActionPreference = "Continue"; $exe, $rest = $args; $exe = Get-Exe $exe; & $exe $rest; if ($LASTEXITCODE -ne 0) { throw "Failed: $($args -join ' ')" } }
 function Get-Zip($from, $to) {
     $zip = Join-Path $env:TEMP "localclip-download.zip"
     Write-Host "Downloading $from ..."
