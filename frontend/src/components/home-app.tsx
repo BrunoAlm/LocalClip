@@ -463,20 +463,21 @@ export default function HomeApp() {
 
             {!file && <VodRangePicker url={url} onChange={handleVodRange} disabled={controlsDisabled} />}
 
-            <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-muted/50 px-2.5 sm:mx-4">
-              <Target className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-muted/50 px-2.5 sm:mx-4">
+              <Target className="mt-2.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
               <label htmlFor="clip-request" className="sr-only">{mode === "long" ? "What should the video be about?" : "What clips do you want?"}</label>
-              <input
+              <textarea
                 id="clip-request"
-                type="text"
+                rows={1}
                 autoComplete="off"
                 placeholder={mode === "long"
                   ? "What should it keep? Optional, like: the missions and robberies"
                   : "What clips do you want? Optional, like: only the funny deaths"}
                 value={clipRequest}
                 onChange={(e) => setClipRequest(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void handleSubmit(); } }}
                 disabled={controlsDisabled}
-                className="h-9 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/80 disabled:cursor-not-allowed"
+                className="field-sizing-content max-h-48 min-h-9 w-full resize-none overflow-y-auto bg-transparent py-2 text-sm leading-5 outline-none placeholder:text-muted-foreground/80 disabled:cursor-not-allowed"
               />
             </div>
 
