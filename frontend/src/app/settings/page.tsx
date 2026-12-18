@@ -18,6 +18,7 @@ import { StorageSettings } from "@/components/storage-settings";
 import { AutoBlurSwitch, UsageCountSwitch } from "@/components/usage-count";
 import { cn } from "@/lib/utils";
 import { FontSelectOption, type FontOption } from "@/components/font-select-option";
+import { useLocale, translate } from "@/lib/locale";
 
 interface UserPreferences {
   fontFamily: string;
@@ -27,6 +28,7 @@ interface UserPreferences {
 }
 
 export default function SettingsPage() {
+  const { locale, setLocale } = useLocale();
   const [fontFamily, setFontFamily] = useState("TikTokSans-Regular");
   const [fontSize, setFontSize] = useState(24);
   const [fontColor, setFontColor] = useState("#FFFFFF");
@@ -163,12 +165,23 @@ export default function SettingsPage() {
 
   return (
     <main className={cn("mx-auto w-full max-w-3xl px-4 pt-8 sm:px-8 md:pt-10", showSaveBar ? "pb-32" : "pb-16")}>
-      <h1 className="font-display text-3xl font-bold tracking-tight">Settings</h1>
-      <p className="mt-1 text-sm text-muted-foreground">How LocalClip looks and the defaults for new clips.</p>
+      <h1 className="font-display text-3xl font-bold tracking-tight">{translate("Settings", locale)}</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{translate("How LocalClip looks and the defaults for new clips.", locale)}</p>
 
       <div className="mt-8 space-y-6">
         <Section icon={<Palette className="size-4" />} title="Appearance" description="Dark matches the editors. Saved on this PC.">
           <ThemePicker />
+        </Section>
+
+        <Section icon={<Type className="size-4" />} title={translate("Language", locale)} description={translate("Choose the language used throughout LocalClip.", locale)}>
+          <div className="grid grid-cols-2 gap-3 sm:max-w-sm" role="group" aria-label={translate("Language", locale)}>
+            {([["en", "English"], ["pt-BR", "Português (Brasil)"]] as const).map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={locale === value} onClick={() => setLocale(value)}
+                className={cn("rounded-xl border px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-accent", locale === value && "border-brand ring-1 ring-brand")}>
+                {label}
+              </button>
+            ))}
+          </div>
         </Section>
 
         <Section icon={<Bot className="size-4" />} title="AI model" description="Picks the clips. Saved as soon as you choose.">

@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LocalAutoSignIn } from "@/components/local-auto-sign-in";
 import { LocalPresence } from "@/components/local-presence";
+import { LocaleProvider } from "@/lib/locale";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -42,12 +43,14 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("localclip-theme")==="light")document.documentElement.classList.remove("dark")}catch(e){}` }} />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} ${syne.variable} antialiased`}>
-        <TooltipProvider>
-          <LocalAutoSignIn />
-          <LocalPresence />
-          {children}
-          <Toaster />
-        </TooltipProvider>
+        <LocaleProvider>
+          <TooltipProvider>
+            <LocalAutoSignIn />
+            <LocalPresence />
+            {children}
+            <Toaster />
+          </TooltipProvider>
+        </LocaleProvider>
       </body>
     </html>
   );
