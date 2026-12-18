@@ -178,10 +178,19 @@ $builtFile = Join-Path $state "built"
 if (-not (Test-Path $builtFile) -or (Get-Content $builtFile) -ne $head) {
     Write-Host "Installing and building LocalClip (first start takes a while)..."
     Push-Location frontend
-    $env:DATABASE_URL = "postgresql://$dbUrl"
-    Invoke-Native pnpm install --frozen-lockfile
-    Invoke-Native pnpm run build
-    Pop-Location
+    try {
+        $env:DATABASE_URL = "postgresql://$dbUrl"
+        Invoke-Native pnpm install --frozen-lockfile
+        try {
+            Invoke-Native pnpm run build
+        } catch {
+            Write-Host "The frontend build failed. Repairing dependencies and retrying..."
+            Invoke-Native pnpm install --force --frozen-lockfile
+            Invoke-Native pnpm run build
+        }
+    } finally {
+        Pop-Location
+    }
     Set-Content $builtFile $head
 }
 
