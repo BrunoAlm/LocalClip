@@ -1,7 +1,7 @@
 # LocalClip launcher for Windows. Runs natively (no Docker/WSL): installs what's missing once, then
 # starts Postgres, Redis, the backend, the worker and the web app as hidden processes and opens the app.
 # Close LocalClip.cmd stops all of them. -NoBrowser is for the desktop app, which shows the app in its own window.
-param([switch]$NoBrowser)
+param([switch]$NoBrowser, [switch]$Updated)   # -Updated: this run is the new script after a pull
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $root = $PSScriptRoot
@@ -64,7 +64,15 @@ try {
 } catch { Write-Host "Could not keep the old logs: $_" }
 
 # Pick up the latest LocalClip changes (harmless if offline or not a git checkout).
-try { git pull --ff-only --quiet 2>$null } catch {}
+if (-not $Updated) {
+    $before = git rev-parse HEAD 2>$null
+    try { git pull --ff-only --quiet 2>$null } catch {}
+    # PowerShell already read this file: run the pulled version, or its fixes only apply from the next start.
+    if ($before -and (git rev-parse HEAD 2>$null) -ne $before) {
+        & $PSCommandPath -NoBrowser:$NoBrowser -Updated
+        exit $LASTEXITCODE
+    }
+}
 
 # --- One-time installs -------------------------------------------------------------------------
 foreach ($pkg in @(@("uv", "astral-sh.uv"), @("node", "OpenJS.NodeJS.LTS"), @("ffmpeg", "Gyan.FFmpeg"))) {
@@ -180,7 +188,10 @@ if (-not (Test-Path $builtFile) -or (Get-Content $builtFile) -ne $head) {
     Push-Location frontend
     try {
         $env:DATABASE_URL = "postgresql://$dbUrl"
-        Invoke-Native pnpm install --frozen-lockfile
+        # A pnpm install cut off (LocalClip closed mid-build) can leave packages empty while pnpm still
+        # reports "Already up to date"; next is the one the build needs, so check it and repair if gone.
+        if (Test-Path "node_modules\next\dist\bin\next") { Invoke-Native pnpm install --frozen-lockfile }
+        else { Invoke-Native pnpm install --force --frozen-lockfile }
         try {
             Invoke-Native pnpm run build
         } catch {
