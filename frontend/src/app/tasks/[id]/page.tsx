@@ -677,7 +677,7 @@ export default function TaskPage() {
                     });
                   }}>
                     <p className="text-sm text-muted-foreground">Search the video again for different moments. Your clips are kept.</p>
-                    <Input name="clip_request" maxLength={200} autoFocus aria-label="What clips do you want?" placeholder="Optional: only the funny deaths" />
+                    <Input name="clip_request" maxLength={2000} autoFocus aria-label="What clips do you want?" placeholder="Optional: only the funny deaths" />
                     <Button type="submit" size="sm" className="w-full" disabled={pendingAction !== null}>
                       <RotateCcw className="size-4" />Find more clips
                     </Button>
