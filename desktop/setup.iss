@@ -17,6 +17,10 @@ DefaultDirName={localappdata}\Programs\LocalClip
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; Inno Setup 6.7+ turns on Windows' RedirectionGuard for itself, and up to 7.1.0 the apps it starts (Start LocalClip,
+; the reopen after an update) inherit it: they can't follow the symlinks winget puts in WinGet\Links, so uv.exe and
+; ffmpeg.exe fail with "No application is associated with the specified file".
+RedirectionGuard=no
 OutputDir=..
 OutputBaseFilename=LocalClip-Setup
 SetupIconFile=..\assets\localclip.ico

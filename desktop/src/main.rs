@@ -19,6 +19,7 @@ const APP_URL: &str = "http://localhost:3107";
 const REPO: &str = "BrunoAlm/LocalClip";
 const NO_WINDOW: u32 = 0x0800_0000; // CREATE_NO_WINDOW
 static LAUNCHER_PID: AtomicU32 = AtomicU32::new(0);
+static WATCHER_PID: AtomicU32 = AtomicU32::new(0);
 
 enum Msg {
     Ready,
@@ -127,6 +128,11 @@ fn launch(dir: &Path) -> Msg {
     let _ = fs::create_dir_all(&logs);
     let log = logs.join("launcher.log");
     let Ok(out) = fs::File::create(&log) else { return Msg::Failed(format!("Can't write {}", log.display())) };
+    // Stops everything once this app is gone, even when it's ended in Task Manager and shut_down never runs.
+    // shut_down stops it first: it is only for when this app dies without shutting down.
+    if let Ok(watcher) = powershell(dir, "Close LocalClip.ps1").arg("-WhenClosed").arg(std::process::id().to_string()).spawn() {
+        WATCHER_PID.store(watcher.id(), Ordering::SeqCst);
+    }
     let child = powershell(dir, "LocalClip.ps1")
         .arg("-NoBrowser")
         .stdout(out.try_clone().unwrap())
@@ -148,6 +154,11 @@ fn launch(dir: &Path) -> Msg {
 // Same as the Close LocalClip shortcut, plus stopping a launcher that's still starting up.
 fn shut_down(window: &tao::window::Window, dir: &Path, control_flow: &mut ControlFlow) {
     window.set_visible(false);
+    // Otherwise, once this app is gone, it would close things again: maybe a LocalClip opened again meanwhile.
+    let watcher = WATCHER_PID.load(Ordering::SeqCst);
+    if watcher != 0 {
+        let _ = Command::new("taskkill").args(["/PID", &watcher.to_string(), "/F"]).creation_flags(NO_WINDOW).status();
+    }
     let pid = LAUNCHER_PID.load(Ordering::SeqCst);
     if pid != 0 {
         let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(NO_WINDOW).status();

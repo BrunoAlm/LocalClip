@@ -24,6 +24,7 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
   const [target, setTarget] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [moving, setMoving] = useState<{ to: string; from: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -67,12 +68,14 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
 
   const choose = async () => {
     setWorking(true);
+    setChoosing(true);
     setError(null);
     try {
       const response = await fetch("/api/storage/choose", { method: "POST" });
       const body = await response.json().catch(() => ({}));
       if (body?.path) setTarget(body.path);
     } finally {
+      setChoosing(false);
       setWorking(false);
     }
   };
@@ -140,6 +143,11 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
       <p className="text-xs text-muted-foreground">
         Moves every VOD, clip, project and cache there. LocalClip restarts to do it. Pick an empty or new folder.
       </p>
+      {choosing && (
+        <p role="status" className="text-xs text-muted-foreground">
+          A Windows folder window opened on top of your other windows. Pick a folder there, or cancel it.
+        </p>
+      )}
       {(error || busyNote) && <p className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>{error ?? busyNote}</p>}
     </div>
   );
