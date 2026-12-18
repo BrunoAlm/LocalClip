@@ -368,8 +368,9 @@ async def get_storage(request: Request, db: AsyncSession = Depends(get_db)):
         free = shutil.disk_usage(current).free
     except OSError:
         free = 0
+    move_status = storage.move_status()
     return {"path": str(current), "size_bytes": size, "free_bytes": free,
-            "moving": storage.is_moving(), "busy": await _busy(db)}
+            **move_status, "busy": await _busy(db)}
 
 
 @router.post("/storage/choose")

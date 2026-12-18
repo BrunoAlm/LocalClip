@@ -79,6 +79,24 @@ def is_moving(state_dir: Path = STATE_DIR) -> bool:
         return False
 
 
+def move_status(state_dir: Path = STATE_DIR) -> dict:
+    """Progress written by the detached mover; missing state means the move is no longer active."""
+    state_dir = Path(state_dir)
+    lock = state_dir / "moving"
+    try:
+        target = lock.read_text(encoding="utf-8-sig").strip()
+        if time.time() - lock.stat().st_mtime >= LOCK_HOURS * 3600:
+            return {"moving": False, "failed": True, "phase": "stale", "progress": None, "target": target}
+        status = state_dir / "move-progress.json"
+        if status.exists():
+            import json
+            data = json.loads(status.read_text(encoding="utf-8"))
+            return {"moving": True, **data, "target": target}
+        return {"moving": True, "phase": "starting", "progress": None, "target": target}
+    except (OSError, ValueError):
+        return {"moving": False, "failed": False, "phase": "idle", "progress": None, "target": None}
+
+
 def _spawn_detached(command: str) -> None:
     """Through WMI, so the mover outlives "Close LocalClip.ps1" stopping this backend (see updater)."""
     subprocess.run(

@@ -6,7 +6,7 @@ import { FolderOpen, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-type Storage = { path: string; size_bytes: number; free_bytes: number; moving: boolean; busy: boolean };
+type Storage = { path: string; size_bytes: number; free_bytes: number; moving: boolean; busy: boolean; phase?: string; progress?: number | null; failed?: boolean; target?: string | null };
 
 const POLL_EVERY = 5_000; // while LocalClip stops, moves the files and starts again
 const GIVE_UP_AFTER = 6 * 60 * 60_000; // a big copy to a slow drive
@@ -31,11 +31,12 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
     if (!response.ok) throw new Error(`storage ${response.status}`);
     const next: Storage = await response.json();
     setInfo(next);
+    if (next.moving && next.target) setMoving((current) => current ?? { to: next.target!, from: next.path });
     return next;
   }, []);
 
   useEffect(() => {
-    load().catch(() => setError("Could not read the storage folder"));
+    load().catch(() => setError("Storage status is temporarily unavailable. Retrying…"));
   }, [load]);
 
   // LocalClip is down while it moves: wait until it answers again, then reload (or say the move didn't happen).
@@ -45,12 +46,13 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
     const timer = setInterval(async () => {
       if (Date.now() - since > GIVE_UP_AFTER) {
         setMoving(null);
-        setError("Moving took too long. See .localclip/move.log");
+        setError("The move is taking longer than expected. LocalClip will keep checking. See .localclip/move.log");
         return;
       }
       try {
         const now = await load();
         if (now.moving) return;
+        if (now.failed) { setMoving(null); setError("The move stopped before finishing. Your original folder is still selected. See .localclip/move.log"); return; }
         if (now.path !== moving.from) onReload();
         else {
           setMoving(null);
@@ -98,18 +100,19 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
   if (!info) {
     return error ? <p className="text-sm text-destructive">{error}</p> : <Loader2 className="size-4 animate-spin text-muted-foreground" />;
   }
-  const busyNote = info.busy ? "Wait for the clips being made to finish" : null;
+  const busyNote = info.busy ? "Clips are being processed. Wait for them to finish before moving storage." : null;
 
   return (
     <div className="space-y-3 text-sm">
       {moving && (
         <div role="status" className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background/95 px-6 text-center backdrop-blur">
-          <Loader2 className="size-8 animate-spin text-brand" aria-hidden />
+          {info.progress == null && info.phase !== "restarting" ? <Loader2 className="size-8 animate-spin text-brand" aria-hidden /> : null}
           <p className="text-lg font-semibold">Moving your files to {moving.to}…</p>
           <p className="max-w-md text-sm text-muted-foreground">
             LocalClip stops, moves {gb(info.size_bytes)} and starts again. To another drive this can take several
             minutes. The page reloads by itself.
           </p>
+          {info.progress != null && info.phase !== "restarting" && <div className="w-full max-w-md space-y-1"><progress className="h-2 w-full accent-orange-500" max={100} value={info.progress} aria-label="Move progress" /><p className="text-xs text-muted-foreground">{info.progress}%</p></div>}
         </div>
       )}
       <div>
@@ -137,7 +140,7 @@ export function StorageSettings({ onReload = () => window.location.reload() }: {
       <p className="text-xs text-muted-foreground">
         Moves every VOD, clip, project and cache there. LocalClip restarts to do it. Pick an empty or new folder.
       </p>
-      {(error || busyNote) && <p className="text-xs text-destructive">{error ?? busyNote}</p>}
+      {(error || busyNote) && <p className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>{error ?? busyNote}</p>}
     </div>
   );
 }

@@ -8,11 +8,17 @@ Set-Location $PSScriptRoot
 $state = Join-Path $PSScriptRoot ".localclip"
 $log = Join-Path $state "move.log"
 function Write-Log($text) { Add-Content $log "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $text" -Encoding utf8 }
+function Write-Progress($phase, $percent = $null, $failed = $false) {
+    @{ phase = $phase; progress = $percent; failed = $failed } | ConvertTo-Json -Compress |
+        Set-Content (Join-Path $state "move-progress.json") -Encoding utf8
+}
 
+Write-Progress "stopping"
 Write-Log "Moving $From to $To"
 Start-Sleep -Seconds 2   # lets the backend answer the request that started this
 & (Join-Path $PSScriptRoot "Close LocalClip.ps1")
 Write-Log "LocalClip stopped"
+Write-Progress "copying"
 
 $moved = $false
 try {
@@ -25,7 +31,10 @@ try {
         Move-Item -LiteralPath $From -Destination $To -ErrorAction Stop
         $moved = $true
     } else {
-        robocopy $From $To /E /COPY:DAT /DCOPY:T /R:2 /W:2 /NP /NFL /NDL /LOG+:$log | Out-Null
+        robocopy $From $To /E /COPY:DAT /DCOPY:T /R:2 /W:2 /ETA /TEE /LOG+:$log |
+            ForEach-Object {
+                if ($_ -match '(\d{1,3})%') { Write-Progress "copying" ([Math]::Min(99, [int]$Matches[1])) }
+            }
         if ($LASTEXITCODE -lt 8) {
             $moved = $true
             Remove-Item -LiteralPath $From -Recurse -Force -ErrorAction SilentlyContinue
@@ -40,11 +49,14 @@ try {
 }
 
 if ($moved) {
+    Write-Progress "restarting" 100
     Set-Content (Join-Path $state "data-dir.txt") $To -Encoding utf8 -NoNewline
     Set-Content (Join-Path $state "data-moved-from.txt") $From -Encoding utf8 -NoNewline
     Write-Log "Moved: LocalClip now keeps its files in $To"
 }
+else { Write-Progress "failed" $null $true }
 Remove-Item (Join-Path $state "moving") -ErrorAction SilentlyContinue
 
 & (Join-Path $PSScriptRoot "LocalClip.ps1") -NoBrowser *>> (Join-Path $state "logs\launcher.log")
 Write-Log "LocalClip started (launcher exit $LASTEXITCODE)"
+Remove-Item (Join-Path $state "move-progress.json") -ErrorAction SilentlyContinue
