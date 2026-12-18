@@ -167,3 +167,7 @@ async def test_clip_from_range_queues_one_picked_clip_on_a_finished_task(resume_
     await tasks.clip_from_range("task-1", tasks.ClipRange(start=5985, end=6021), SimpleNamespace(), db=None)
     assert queue.await_args.kwargs["find_more"] is True
     assert tasks._save_task_source_metadata.await_args.args[1]["manual_range"] == [5985, 6021]
+
+    long_request = "only the funny deaths " * 300  # well past the old 2000-character cut
+    await tasks.find_more_clips("task-1", SimpleNamespace(), tasks.FindMoreRequest(clip_request=long_request), db=None)
+    assert tasks._save_task_source_metadata.await_args.args[1]["clip_request"] == long_request.strip()

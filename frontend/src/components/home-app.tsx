@@ -469,7 +469,6 @@ export default function HomeApp() {
               <input
                 id="clip-request"
                 type="text"
-                maxLength={2000}
                 autoComplete="off"
                 placeholder={mode === "long"
                   ? "What should it keep? Optional, like: the missions and robberies"

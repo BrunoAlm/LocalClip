@@ -193,8 +193,8 @@ async def _save_task_source_metadata(
 
 
 def _clean_clip_request(value: Any) -> str:
-    """The user's words on what to clip ("only the funny deaths"), one short line."""
-    return " ".join(value.split())[:2000] if isinstance(value, str) else ""
+    """The user's words on what to clip ("only the funny deaths"), on one line, with no length limit."""
+    return " ".join(value.split()) if isinstance(value, str) else ""
 
 
 def _merge_task_source_metadata(
